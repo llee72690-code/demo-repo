@@ -97,12 +97,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _save();
         }),
         const Divider(height: 32),
-        Text('Voice comparison experiment',
-            style: Theme.of(context).textTheme.titleMedium),
+        Text('Voices', style: Theme.of(context).textTheme.titleMedium),
+        SwitchListTile(
+          title: const Text('Playful voice'),
+          subtitle: const Text(
+              'A higher-pitched, sing-songy version of the device voice — the warm toddler-presenter style — used whenever the computer speaks.'),
+          value: s.playfulDeviceVoice,
+          onChanged: (v) {
+            s.playfulDeviceVoice = v;
+            _save();
+          },
+        ),
         SwitchListTile(
           title: const Text('Compare voices'),
           subtitle: const Text(
-              'Rotates which voice leads each session (your recordings, the guest voice, the computer voice) and reports in the weekly plan which voice your child responds to most. Your child never notices — every session looks the same.'),
+              'Rotates which voice leads each session (your recordings, the guest voice, the computer voice, the playful voice) and reports in the weekly plan which voice your child responds to most. Your child never notices — every session looks the same.'),
           value: s.voiceExperimentEnabled,
           onChanged: (v) {
             s.voiceExperimentEnabled = v;

@@ -26,6 +26,7 @@ class _PlanScreenState extends State<PlanScreen> {
         'caregiver2': s.caregiver2,
         'guest': s.guestLabel,
         'device': 'the computer voice',
+        'playful': 'the playful voice',
       },
     );
     await widget.store.savePlan(planner.build());

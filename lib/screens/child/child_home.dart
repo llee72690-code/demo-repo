@@ -110,6 +110,7 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
     final candidates = <String>[
       ...widget.store.profilesWithRecordings(),
       'device',
+      'playful',
     ];
     final sessionCount =
         widget.store.events.where((e) => e.type == 'session_end').length;
@@ -167,7 +168,7 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
     // invitation, so the attempt is genuinely attributable to that voice.
     final usedVoice = await _audio.playWord(word, lang, profile: _sessionVoice);
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    await _audio.speakInvitation(word, lang);
+    await _audio.speakInvitation(word, lang, profile: _sessionVoice);
 
     final result = await _listener.listen();
     if (result != null) {
@@ -186,11 +187,11 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
       // Never force a response: play the word once more, praise the child's
       // attention, and move on.
       await _audio.playWord(word, lang, profile: _sessionVoice);
-      await _audio.speakPraise(lang, forListening: true);
+      await _audio.speakPraise(lang, forListening: true, profile: _sessionVoice);
     } else {
       // Every attempt is praised. Approximate toddler pronunciation is
       // always treated as a success.
-      await _audio.speakPraise(lang);
+      await _audio.speakPraise(lang, profile: _sessionVoice);
       await _audio.playChime();
     }
     setState(() => _busy = false);

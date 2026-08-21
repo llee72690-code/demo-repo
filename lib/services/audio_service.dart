@@ -36,17 +36,26 @@ class AudioService {
     return ttsLocales[lang] ?? 'en-US';
   }
 
+  /// Higher pitch reads as warm and sing-songy to toddlers — the quality
+  /// families like in presenters such as Ms. Rachel — without needing any
+  /// cloud voice service (the app stays fully offline).
+  double _pitchFor(String profile) =>
+      profile == 'playful' || store.settings.playfulDeviceVoice ? 1.35 : 1.0;
+
   /// Speak one word in one language and return which voice actually spoke:
   /// the requested profile when its recording exists, otherwise 'device'.
   ///
-  /// [profile] may be 'caregiver1' | 'caregiver2' | 'guest' | 'device', or
-  /// 'any' to use whichever family recording exists (slot order).
+  /// [profile] may be 'caregiver1' | 'caregiver2' | 'guest' | 'device' |
+  /// 'playful' (the high-pitched device voice), or 'any' to use whichever
+  /// family recording exists (slot order).
   Future<String> playWord(WordEntry word, String lang,
       {String profile = 'any'}) async {
     await init();
     final mode = store.settings.voiceMode;
     String? chosen;
-    if (mode != VoiceMode.device && profile != 'device') {
+    if (mode != VoiceMode.device &&
+        profile != 'device' &&
+        profile != 'playful') {
       if (profile == 'any') {
         for (final p in Store.voiceProfiles) {
           if (store.hasRecording(word.id, lang, profile: p)) {
@@ -69,16 +78,19 @@ class AudioService {
     await _speakSafely(
         word.textFor(lang, spanishVariant: store.settings.spanishVariantKey),
         lang,
-        store.settings.speechVolume);
-    return 'device';
+        store.settings.speechVolume,
+        pitch: _pitchFor(profile));
+    return profile == 'playful' ? 'playful' : 'device';
   }
 
   /// Speak with a timeout so a missing voice (e.g. in a web preview or on a
   /// device without a Romanian voice installed) can never freeze the child's
   /// session.
-  Future<void> _speakSafely(String text, String lang, double volume) async {
+  Future<void> _speakSafely(String text, String lang, double volume,
+      {double pitch = 1.0}) async {
     try {
       await _tts.setLanguage(_localeFor(lang));
+      await _tts.setPitch(pitch);
       await _tts.setVolume(volume);
       await _tts
           .speak(text)
@@ -100,7 +112,8 @@ class AudioService {
   }
 
   /// Gentle spoken invitation to repeat one word, in the given language.
-  Future<void> speakInvitation(WordEntry word, String lang) async {
+  Future<void> speakInvitation(WordEntry word, String lang,
+      {String profile = 'device'}) async {
     await init();
     final text = word.textFor(lang, spanishVariant: store.settings.spanishVariantKey);
     final phrase = switch (lang) {
@@ -108,19 +121,22 @@ class AudioService {
       'es' => '¿Puedes decir $text?',
       _ => 'Can you say $text?',
     };
-    await _speakSafely(phrase, lang, store.settings.speechVolume);
+    await _speakSafely(phrase, lang, store.settings.speechVolume,
+        pitch: _pitchFor(profile));
   }
 
   /// Warm praise — used for every attempt, and for good listening too.
   /// Never negative; the child is never told they are wrong.
-  Future<void> speakPraise(String lang, {bool forListening = false}) async {
+  Future<void> speakPraise(String lang,
+      {bool forListening = false, String profile = 'device'}) async {
     await init();
     final phrase = switch (lang) {
       'ro' => forListening ? 'Bravo că asculți!' : 'Bravo!',
       'es' => forListening ? '¡Qué bien escuchas!' : '¡Muy bien!',
       _ => forListening ? 'Great listening!' : 'Yay! Well done!',
     };
-    await _speakSafely(phrase, lang, store.settings.praiseVolume);
+    await _speakSafely(phrase, lang, store.settings.praiseVolume,
+        pitch: _pitchFor(profile));
   }
 
   /// Simple synthesized chimes (no bundled audio assets needed).

@@ -42,6 +42,7 @@ class AppSettings {
     this.micPaused = false,
     this.voiceExperimentEnabled = false,
     this.guestLabel = 'Guest',
+    this.playfulDeviceVoice = false,
   })  : languageOrder = languageOrder ?? ['en', 'ro', 'es'],
         activeWordIds = activeWordIds ?? [],
         customWords = customWords ?? [],
@@ -85,6 +86,10 @@ class AppSettings {
   /// favorite presenter whose audio the family has the right to use.
   String guestLabel;
 
+  /// When true, ALL device speech uses the playful voice (higher-pitched,
+  /// sing-songy — the toddler-presenter quality) instead of the plain one.
+  bool playfulDeviceVoice;
+
   String get spanishVariantKey => spanishVariant.name;
 
   /// Human label for a voice profile id.
@@ -92,6 +97,7 @@ class AppSettings {
         'caregiver1' => caregiver1,
         'caregiver2' => caregiver2,
         'guest' => guestLabel,
+        'playful' => 'Playful voice',
         _ => 'Computer voice',
       };
 
@@ -112,6 +118,7 @@ class AppSettings {
         'micPaused': micPaused,
         'voiceExperimentEnabled': voiceExperimentEnabled,
         'guestLabel': guestLabel,
+        'playfulDeviceVoice': playfulDeviceVoice,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -142,5 +149,6 @@ class AppSettings {
         micPaused: json['micPaused'] as bool? ?? false,
         voiceExperimentEnabled: json['voiceExperimentEnabled'] as bool? ?? false,
         guestLabel: json['guestLabel'] as String? ?? 'Guest',
+        playfulDeviceVoice: json['playfulDeviceVoice'] as bool? ?? false,
       );
 }

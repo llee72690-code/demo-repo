@@ -330,6 +330,29 @@ void main() {
       expect(plan.voiceSentence, contains('needs more play time'));
     });
 
+    test('the playful device voice competes and is reported by its label', () {
+      final words = [word('a')];
+      final events = [
+        tap('a', daysAgo(1)),
+        for (var i = 0; i < 6; i++)
+          attempt('a', daysAgo(1 + i % 5, 8 + i),
+              quality: 'clear', voice: 'playful'),
+        for (var i = 0; i < 6; i++)
+          attempt('a', daysAgo(1 + i % 5, 14 + i),
+              quality: 'none', voice: 'device'),
+      ];
+      final plan = WeeklyPlanner(
+        activeWords: words,
+        allEvents: events,
+        now: now,
+        voiceLabels: {
+          'playful': 'the playful voice',
+          'device': 'the computer voice'
+        },
+      ).build();
+      expect(plan.voiceSentence, contains('the playful voice'));
+    });
+
     test('no voice section at all when the experiment is off (no voice data)',
         () {
       final words = [word('a')];
