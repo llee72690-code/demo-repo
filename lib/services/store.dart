@@ -137,16 +137,49 @@ class Store {
   String? photoFor(String wordId) => settings.photoOverrides[wordId];
 
   // ---- Family voice recordings ----
+  //
+  // Three named recording slots per word and language:
+  //   'caregiver1' (e.g. Mama), 'caregiver2' (e.g. Dada), and 'guest' —
+  // a slot for any other voice the family has the right to use (a
+  // grandparent, a friend, licensed audio the family owns...).
 
-  String recordingPath(String wordId, String lang) =>
-      _dir == null ? '' : '${_dir.path}/recordings/${wordId}_$lang.m4a';
+  static const voiceProfiles = ['caregiver1', 'caregiver2', 'guest'];
 
-  bool hasRecording(String wordId, String lang) =>
-      _dir != null && File(recordingPath(wordId, lang)).existsSync();
+  String recordingPath(String wordId, String lang,
+          {String profile = 'caregiver1'}) =>
+      _dir == null
+          ? ''
+          : '${_dir.path}/recordings/${wordId}_${lang}_$profile.m4a';
 
-  Future<void> deleteRecording(String wordId, String lang) async {
+  bool hasRecording(String wordId, String lang,
+          {String profile = 'caregiver1'}) =>
+      _dir != null &&
+      File(recordingPath(wordId, lang, profile: profile)).existsSync();
+
+  /// True if any of the three recording slots has audio for this word+language.
+  bool hasAnyRecording(String wordId, String lang) =>
+      voiceProfiles.any((p) => hasRecording(wordId, lang, profile: p));
+
+  /// Voice profiles that have at least one recording anywhere — these are
+  /// the candidates the voice-comparison experiment can rotate through.
+  Set<String> profilesWithRecordings() {
+    if (_dir == null) return {};
+    final result = <String>{};
+    final dir = Directory('${_dir.path}/recordings');
+    if (!dir.existsSync()) return result;
+    for (final f in dir.listSync()) {
+      final name = f.uri.pathSegments.last;
+      for (final p in voiceProfiles) {
+        if (name.endsWith('_$p.m4a')) result.add(p);
+      }
+    }
+    return result;
+  }
+
+  Future<void> deleteRecording(String wordId, String lang,
+      {String profile = 'caregiver1'}) async {
     if (_dir == null) return;
-    final f = File(recordingPath(wordId, lang));
+    final f = File(recordingPath(wordId, lang, profile: profile));
     if (await f.exists()) await f.delete();
   }
 

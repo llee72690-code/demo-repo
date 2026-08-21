@@ -24,12 +24,20 @@ class WeeklyPlanner {
     required this.allEvents,
     required this.now,
     this.languages = const ['en', 'ro', 'es'],
+    this.voiceLabels = const {},
   });
 
   final List<WordEntry> activeWords;
   final List<ActivityEvent> allEvents;
   final DateTime now;
   final List<String> languages;
+
+  /// Optional display names for voice sources (e.g. 'caregiver1' -> 'Mama').
+  final Map<String, String> voiceLabels;
+
+  /// Minimum invitations per voice before the comparison says anything.
+  /// Below this, differences are noise, not preference.
+  static const int minInvitationsPerVoice = 5;
 
   static const int maxNewWordsPerDay = 2;
   static const int replaceAfterSilentDays = 3;
@@ -296,6 +304,10 @@ class WeeklyPlanner {
     // ---- One-sentence engagement verdict, comparing to the week before ----
     final engagementSentence = _engagementSentence();
 
+    // ---- Voice-comparison experiment results ----
+    final voiceStats = _voiceStats();
+    final voiceSentence = _voiceSentence(voiceStats);
+
     final repeated = repeatQueue.toSet().difference(replacedIds).toList();
     return WeeklyPlan(
       generatedAtMs: now.millisecondsSinceEpoch,
@@ -307,7 +319,59 @@ class WeeklyPlanner {
       notes: notes,
       engagementSentence: engagementSentence,
       laggingLanguage: laggingLanguage,
+      voiceStats: voiceStats,
+      voiceSentence: voiceSentence,
     );
+  }
+
+  /// Attempts per voice source over the last 7 days. An "invitation" is any
+  /// attempt event carrying a voice source (including no-responses); a
+  /// "response" is one where the child vocalized.
+  List<VoiceSourceStat> _voiceStats() {
+    final invitations = <String, int>{};
+    final responses = <String, int>{};
+    for (final e in _lastWeek) {
+      if (e.type != 'attempt' || e.voiceSource == null) continue;
+      invitations[e.voiceSource!] = (invitations[e.voiceSource!] ?? 0) + 1;
+      if (e.quality != 'none') {
+        responses[e.voiceSource!] = (responses[e.voiceSource!] ?? 0) + 1;
+      }
+    }
+    final stats = invitations.keys
+        .map((s) => VoiceSourceStat(
+              source: s,
+              invitations: invitations[s]!,
+              responses: responses[s] ?? 0,
+            ))
+        .toList()
+      ..sort((a, b) => b.responseRate.compareTo(a.responseRate));
+    return stats;
+  }
+
+  String _voiceLabel(String source) =>
+      voiceLabels[source] ?? (source == 'device' ? 'the computer voice' : source);
+
+  /// A careful, non-overclaiming comparison. With toddlers, a small number
+  /// of sessions proves nothing — so below the minimum sample we say so.
+  String _voiceSentence(List<VoiceSourceStat> stats) {
+    if (stats.isEmpty) return '';
+    final withEnough =
+        stats.where((s) => s.invitations >= minInvitationsPerVoice).toList();
+    if (withEnough.length < 2) {
+      return 'The voice comparison needs more play time before it can say '
+          'anything meaningful — keep the experiment on for another week.';
+    }
+    final best = withEnough.first;
+    final rest = withEnough.skip(1);
+    final clearlyBetter =
+        rest.every((s) => best.responseRate >= s.responseRate + 0.2);
+    if (!clearlyBetter) {
+      return 'So far your child responds similarly to all the voices tried — '
+          'no clear favorite yet.';
+    }
+    return 'So far your child responds most often when ${_voiceLabel(best.source)} '
+        'says the word (${best.responses} of ${best.invitations} invitations) — '
+        'a fun signal, not a scientific finding.';
   }
 
   String _engagementSentence() {

@@ -16,13 +16,16 @@ ActivityEvent tap(String wordId, DateTime t, {int durationMs = 8000}) =>
         durationMs: durationMs);
 
 ActivityEvent attempt(String wordId, DateTime t,
-        {String quality = 'detected', String language = 'en'}) =>
+        {String quality = 'detected',
+        String language = 'en',
+        String? voice}) =>
     ActivityEvent(
         timestampMs: t.millisecondsSinceEpoch,
         type: 'attempt',
         wordId: wordId,
         language: language,
-        quality: quality);
+        quality: quality,
+        voiceSource: voice);
 
 void main() {
   final now = DateTime(2026, 8, 21, 12);
@@ -265,6 +268,80 @@ void main() {
           allEvents: [tap('a', daysAgo(1))],
           now: now).build();
       expect(plan.days, hasLength(7));
+    });
+  });
+
+  group('voice comparison experiment', () {
+    // Enough invitations per voice, with a clear winner: mom's voice gets
+    // responses 6/6, the computer voice only 1/6.
+    test('names the voice with the clearly best response, using its label',
+        () {
+      final words = [word('a')];
+      final events = [
+        tap('a', daysAgo(1)),
+        for (var i = 0; i < 6; i++)
+          attempt('a', daysAgo(1 + i % 5, 8 + i),
+              quality: 'clear', voice: 'caregiver1'),
+        for (var i = 0; i < 6; i++)
+          attempt('a', daysAgo(1 + i % 5, 14 + i),
+              quality: i == 0 ? 'detected' : 'none', voice: 'device'),
+      ];
+      final plan = WeeklyPlanner(
+        activeWords: words,
+        allEvents: events,
+        now: now,
+        voiceLabels: {'caregiver1': 'Mama', 'device': 'the computer voice'},
+      ).build();
+      expect(plan.voiceSentence, contains('Mama'));
+      expect(plan.voiceSentence, contains('6 of 6'));
+      // Honest framing: a fun signal, not a scientific claim.
+      expect(plan.voiceSentence, contains('not a scientific finding'));
+      expect(plan.voiceStats, hasLength(2));
+      expect(plan.voiceStats.first.source, 'caregiver1');
+    });
+
+    test('says "no clear favorite" when voices perform similarly', () {
+      final words = [word('a')];
+      final events = [
+        tap('a', daysAgo(1)),
+        for (var i = 0; i < 5; i++)
+          attempt('a', daysAgo(1 + i % 5, 8 + i),
+              quality: 'clear', voice: 'caregiver1'),
+        for (var i = 0; i < 5; i++)
+          attempt('a', daysAgo(1 + i % 5, 14 + i),
+              quality: 'clear', voice: 'device'),
+      ];
+      final plan =
+          WeeklyPlanner(activeWords: words, allEvents: events, now: now)
+              .build();
+      expect(plan.voiceSentence, contains('no clear favorite'));
+    });
+
+    test('asks for more play time when the sample is too small', () {
+      final words = [word('a')];
+      final events = [
+        tap('a', daysAgo(1)),
+        attempt('a', daysAgo(1), quality: 'clear', voice: 'caregiver1'),
+        attempt('a', daysAgo(2), quality: 'none', voice: 'device'),
+      ];
+      final plan =
+          WeeklyPlanner(activeWords: words, allEvents: events, now: now)
+              .build();
+      expect(plan.voiceSentence, contains('needs more play time'));
+    });
+
+    test('no voice section at all when the experiment is off (no voice data)',
+        () {
+      final words = [word('a')];
+      final events = [
+        tap('a', daysAgo(1)),
+        attempt('a', daysAgo(1), quality: 'clear'), // no voiceSource
+      ];
+      final plan =
+          WeeklyPlanner(activeWords: words, allEvents: events, now: now)
+              .build();
+      expect(plan.voiceSentence, isEmpty);
+      expect(plan.voiceStats, isEmpty);
     });
   });
 }

@@ -17,6 +17,7 @@ class ActivityEvent {
     this.quality,
     this.durationMs,
     this.sessionId,
+    this.voiceSource,
   });
 
   final int timestampMs;
@@ -26,6 +27,11 @@ class ActivityEvent {
   final String? quality; // 'clear' | 'detected' | 'none'
   final int? durationMs;
   final String? sessionId;
+
+  /// Which voice spoke the invitation this attempt answered:
+  /// 'caregiver1' | 'caregiver2' | 'guest' | 'device'.
+  /// Used by the optional voice-comparison experiment.
+  final String? voiceSource;
 
   DateTime get time => DateTime.fromMillisecondsSinceEpoch(timestampMs);
 
@@ -37,6 +43,7 @@ class ActivityEvent {
         if (quality != null) 'quality': quality,
         if (durationMs != null) 'durationMs': durationMs,
         if (sessionId != null) 'sessionId': sessionId,
+        if (voiceSource != null) 'voiceSource': voiceSource,
       };
 
   factory ActivityEvent.fromJson(Map<String, dynamic> json) => ActivityEvent(
@@ -47,5 +54,6 @@ class ActivityEvent {
         quality: json['quality'] as String?,
         durationMs: json['durationMs'] as int?,
         sessionId: json['sessionId'] as String?,
+        voiceSource: json['voiceSource'] as String?,
       );
 }

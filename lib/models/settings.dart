@@ -40,6 +40,8 @@ class AppSettings {
     this.praiseVolume = 0.9,
     this.effectsVolume = 0.7,
     this.micPaused = false,
+    this.voiceExperimentEnabled = false,
+    this.guestLabel = 'Guest',
   })  : languageOrder = languageOrder ?? ['en', 'ro', 'es'],
         activeWordIds = activeWordIds ?? [],
         customWords = customWords ?? [],
@@ -73,7 +75,25 @@ class AppSettings {
   /// Prominent parent control: when true the microphone is never opened.
   bool micPaused;
 
+  /// Optional voice-comparison experiment: rotate which voice leads each
+  /// session (caregiver 1 / caregiver 2 / guest / device) and report in the
+  /// weekly plan which voice the child responds to most. The child never
+  /// experiences this as a test — sessions look and feel identical.
+  bool voiceExperimentEnabled;
+
+  /// Parent-chosen label for the third recording slot, e.g. "Grandma" or a
+  /// favorite presenter whose audio the family has the right to use.
+  String guestLabel;
+
   String get spanishVariantKey => spanishVariant.name;
+
+  /// Human label for a voice profile id.
+  String voiceLabel(String profile) => switch (profile) {
+        'caregiver1' => caregiver1,
+        'caregiver2' => caregiver2,
+        'guest' => guestLabel,
+        _ => 'Computer voice',
+      };
 
   Map<String, dynamic> toJson() => {
         'setupComplete': setupComplete,
@@ -90,6 +110,8 @@ class AppSettings {
         'praiseVolume': praiseVolume,
         'effectsVolume': effectsVolume,
         'micPaused': micPaused,
+        'voiceExperimentEnabled': voiceExperimentEnabled,
+        'guestLabel': guestLabel,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -118,5 +140,7 @@ class AppSettings {
         praiseVolume: (json['praiseVolume'] as num?)?.toDouble() ?? 0.9,
         effectsVolume: (json['effectsVolume'] as num?)?.toDouble() ?? 0.7,
         micPaused: json['micPaused'] as bool? ?? false,
+        voiceExperimentEnabled: json['voiceExperimentEnabled'] as bool? ?? false,
+        guestLabel: json['guestLabel'] as String? ?? 'Guest',
       );
 }

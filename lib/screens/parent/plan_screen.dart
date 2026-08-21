@@ -16,10 +16,17 @@ class PlanScreen extends StatefulWidget {
 
 class _PlanScreenState extends State<PlanScreen> {
   Future<void> _buildPlan() async {
+    final s = widget.store.settings;
     final planner = WeeklyPlanner(
       activeWords: widget.store.activeWords,
       allEvents: widget.store.events,
       now: DateTime.now(),
+      voiceLabels: {
+        'caregiver1': s.caregiver1,
+        'caregiver2': s.caregiver2,
+        'guest': s.guestLabel,
+        'device': 'the computer voice',
+      },
     );
     await widget.store.savePlan(planner.build());
     if (mounted) setState(() {});
@@ -84,6 +91,15 @@ class _PlanScreenState extends State<PlanScreen> {
             Text(plan.engagementSentence,
                 style: const TextStyle(fontWeight: FontWeight.w600)),
           ]),
+          if (plan.voiceSentence.isNotEmpty)
+            _section('Voice comparison', [
+              Text(plan.voiceSentence),
+              const SizedBox(height: 8),
+              for (final v in plan.voiceStats)
+                _bullet(
+                    '${widget.store.settings.voiceLabel(v.source)}: responded to '
+                    '${v.responses} of ${v.invitations} invitations'),
+            ]),
           if (plan.notes.isNotEmpty)
             _section('Things worth knowing',
                 [for (final n in plan.notes) _bullet(n)]),

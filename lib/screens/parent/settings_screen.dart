@@ -97,6 +97,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _save();
         }),
         const Divider(height: 32),
+        Text('Voice comparison experiment',
+            style: Theme.of(context).textTheme.titleMedium),
+        SwitchListTile(
+          title: const Text('Compare voices'),
+          subtitle: const Text(
+              'Rotates which voice leads each session (your recordings, the guest voice, the computer voice) and reports in the weekly plan which voice your child responds to most. Your child never notices — every session looks the same.'),
+          value: s.voiceExperimentEnabled,
+          onChanged: (v) {
+            s.voiceExperimentEnabled = v;
+            _save();
+          },
+        ),
+        _nameField(
+            'Guest voice name (any voice you have the right to use, e.g. Grandma)',
+            s.guestLabel, (v) {
+          s.guestLabel = v;
+          _save();
+        }),
+        const Divider(height: 32),
         SwitchListTile(
           title: const Text('Pause microphone'),
           subtitle: const Text(

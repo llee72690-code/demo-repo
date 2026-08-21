@@ -73,7 +73,7 @@ class _WordsScreenState extends State<WordsScreen> {
 
   String _recordingSummary(WordEntry w) {
     final langs = ['en', 'ro', 'es']
-        .where((l) => store.hasRecording(w.id, l))
+        .where((l) => store.hasAnyRecording(w.id, l))
         .map((l) => l.toUpperCase())
         .toList();
     final photo = store.photoFor(w.id) != null ? 'family photo' : 'built-in picture';
@@ -117,6 +117,7 @@ class _WordSheetState extends State<_WordSheet> {
   final AudioRecorder _recorder = AudioRecorder();
   final AudioPlayer _player = AudioPlayer();
   String? _recordingLang;
+  String _profile = 'caregiver1';
 
   Store get store => widget.store;
   WordEntry get word => widget.word;
@@ -137,12 +138,13 @@ class _WordSheetState extends State<_WordSheet> {
     }
     if (!await _recorder.hasPermission()) return;
     await _recorder.start(const RecordConfig(),
-        path: store.recordingPath(word.id, lang));
+        path: store.recordingPath(word.id, lang, profile: _profile));
     setState(() => _recordingLang = lang);
   }
 
   Future<void> _play(String lang) async {
-    await _player.play(DeviceFileSource(store.recordingPath(word.id, lang)));
+    await _player.play(DeviceFileSource(
+        store.recordingPath(word.id, lang, profile: _profile)));
   }
 
   Future<void> _pickPhoto() async {
@@ -252,7 +254,18 @@ class _WordSheetState extends State<_WordSheet> {
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
           const Text(
-              'Record yourself saying the word once, warmly and slowly. The app will prefer your voice over the device voice.'),
+              'Record a voice saying the word once, warmly and slowly. Recorded voices are preferred over the device voice. The third slot is for any other voice your family has the right to use (a grandparent, a friend...) — rename it in Settings.'),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: [
+              for (final p in Store.voiceProfiles)
+                ButtonSegment(
+                    value: p, label: Text(store.settings.voiceLabel(p))),
+            ],
+            selected: {_profile},
+            onSelectionChanged: (sel) => setState(() => _profile = sel.first),
+          ),
+          const SizedBox(height: 4),
           for (final lang in ['en', 'ro', 'es'])
             Row(
               children: [
@@ -264,14 +277,15 @@ class _WordSheetState extends State<_WordSheet> {
                   ),
                   onPressed: () => _toggleRecording(lang),
                 ),
-                if (store.hasRecording(word.id, lang)) ...[
+                if (store.hasRecording(word.id, lang, profile: _profile)) ...[
                   IconButton(
                       icon: const Icon(Icons.play_arrow),
                       onPressed: () => _play(lang)),
                   IconButton(
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () async {
-                        await store.deleteRecording(word.id, lang);
+                        await store.deleteRecording(word.id, lang,
+                            profile: _profile);
                         widget.onChanged();
                         setState(() {});
                       }),

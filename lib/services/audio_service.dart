@@ -36,22 +36,41 @@ class AudioService {
     return ttsLocales[lang] ?? 'en-US';
   }
 
-  /// Speak one word in one language, preferring a family recording.
-  Future<void> playWord(WordEntry word, String lang) async {
+  /// Speak one word in one language and return which voice actually spoke:
+  /// the requested profile when its recording exists, otherwise 'device'.
+  ///
+  /// [profile] may be 'caregiver1' | 'caregiver2' | 'guest' | 'device', or
+  /// 'any' to use whichever family recording exists (slot order).
+  Future<String> playWord(WordEntry word, String lang,
+      {String profile = 'any'}) async {
     await init();
     final mode = store.settings.voiceMode;
-    final useRecording = mode != VoiceMode.device && store.hasRecording(word.id, lang);
-    if (useRecording) {
+    String? chosen;
+    if (mode != VoiceMode.device && profile != 'device') {
+      if (profile == 'any') {
+        for (final p in Store.voiceProfiles) {
+          if (store.hasRecording(word.id, lang, profile: p)) {
+            chosen = p;
+            break;
+          }
+        }
+      } else if (store.hasRecording(word.id, lang, profile: profile)) {
+        chosen = profile;
+      }
+    }
+    if (chosen != null) {
       await _filePlayer.setVolume(store.settings.speechVolume);
-      await _filePlayer.play(DeviceFileSource(store.recordingPath(word.id, lang)));
+      await _filePlayer.play(DeviceFileSource(
+          store.recordingPath(word.id, lang, profile: chosen)));
       await _filePlayer.onPlayerComplete.first
           .timeout(const Duration(seconds: 6), onTimeout: () {});
-    } else {
-      await _speakSafely(
-          word.textFor(lang, spanishVariant: store.settings.spanishVariantKey),
-          lang,
-          store.settings.speechVolume);
+      return chosen;
     }
+    await _speakSafely(
+        word.textFor(lang, spanishVariant: store.settings.spanishVariantKey),
+        lang,
+        store.settings.speechVolume);
+    return 'device';
   }
 
   /// Speak with a timeout so a missing voice (e.g. in a web preview or on a
@@ -70,9 +89,10 @@ class AudioService {
   }
 
   /// Play the word in all three languages with a short pause between each.
-  Future<void> playAllLanguages(WordEntry word, List<String> order) async {
+  Future<void> playAllLanguages(WordEntry word, List<String> order,
+      {String profile = 'any'}) async {
     for (var i = 0; i < order.length; i++) {
-      await playWord(word, order[i]);
+      await playWord(word, order[i], profile: profile);
       if (i < order.length - 1) {
         await Future<void>.delayed(const Duration(milliseconds: 900));
       }

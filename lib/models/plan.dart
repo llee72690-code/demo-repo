@@ -81,6 +81,33 @@ class ReplacementNote {
       );
 }
 
+/// Attempts per voice source over the week, for the optional
+/// voice-comparison experiment (which voice does the child respond to most?).
+class VoiceSourceStat {
+  const VoiceSourceStat({
+    required this.source,
+    required this.invitations,
+    required this.responses,
+  });
+  final String source; // 'caregiver1' | 'caregiver2' | 'guest' | 'device'
+  final int invitations;
+  final int responses;
+
+  double get responseRate => invitations == 0 ? 0 : responses / invitations;
+
+  Map<String, dynamic> toJson() => {
+        'source': source,
+        'invitations': invitations,
+        'responses': responses,
+      };
+  factory VoiceSourceStat.fromJson(Map<String, dynamic> json) =>
+      VoiceSourceStat(
+        source: json['source'] as String,
+        invitations: json['invitations'] as int,
+        responses: json['responses'] as int,
+      );
+}
+
 class WeeklyPlan {
   const WeeklyPlan({
     required this.generatedAtMs,
@@ -92,6 +119,8 @@ class WeeklyPlan {
     required this.notes,
     required this.engagementSentence,
     this.laggingLanguage,
+    this.voiceStats = const [],
+    this.voiceSentence = '',
   });
 
   final int generatedAtMs;
@@ -111,6 +140,11 @@ class WeeklyPlan {
   /// No new words are introduced in this language this week.
   final String? laggingLanguage;
 
+  /// Voice-comparison results (empty when the experiment is off or has
+  /// too little data yet).
+  final List<VoiceSourceStat> voiceStats;
+  final String voiceSentence;
+
   Map<String, dynamic> toJson() => {
         'generatedAtMs': generatedAtMs,
         'days': days.map((d) => d.toJson()).toList(),
@@ -121,6 +155,8 @@ class WeeklyPlan {
         'notes': notes,
         'engagementSentence': engagementSentence,
         'laggingLanguage': laggingLanguage,
+        'voiceStats': voiceStats.map((v) => v.toJson()).toList(),
+        'voiceSentence': voiceSentence,
       };
 
   factory WeeklyPlan.fromJson(Map<String, dynamic> json) => WeeklyPlan(
@@ -139,5 +175,11 @@ class WeeklyPlan {
         notes: (json['notes'] as List?)?.cast<String>() ?? [],
         engagementSentence: json['engagementSentence'] as String? ?? '',
         laggingLanguage: json['laggingLanguage'] as String?,
+        voiceStats: (json['voiceStats'] as List?)
+                ?.map((e) =>
+                    VoiceSourceStat.fromJson(Map<String, dynamic>.from(e)))
+                .toList() ??
+            [],
+        voiceSentence: json['voiceSentence'] as String? ?? '',
       );
 }

@@ -31,6 +31,7 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
 
   final _random = Random();
   late String _sessionId;
+  String _sessionVoice = 'any';
   List<WordEntry> _sessionWords = [];
   final Set<String> _tappedIds = {};
   bool _busy = false;
@@ -64,6 +65,7 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
     }
     _sessionId = 's${now.millisecondsSinceEpoch}';
     _sessionStart = now;
+    _sessionVoice = _pickSessionVoice();
     _sessionWords = _pickSessionWords(now);
     _tappedIds.clear();
     _invitationGiven = false;
@@ -100,6 +102,20 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
     return pool.take(4).toList();
   }
 
+  /// Voice-comparison experiment: rotate which voice leads each session so
+  /// the weekly report can compare responses per voice. To the child every
+  /// session looks identical — this is play, never a test.
+  String _pickSessionVoice() {
+    if (!widget.store.settings.voiceExperimentEnabled) return 'any';
+    final candidates = <String>[
+      ...widget.store.profilesWithRecordings(),
+      'device',
+    ];
+    final sessionCount =
+        widget.store.events.where((e) => e.type == 'session_end').length;
+    return candidates[sessionCount % candidates.length];
+  }
+
   List<String> _languageOrder() {
     final base = widget.store.settings.languageOrder;
     if (widget.store.settings.orderMode == LanguageOrderMode.fixed) return base;
@@ -115,7 +131,8 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
       _glowingWordId = word.id;
     });
     final tapStart = DateTime.now();
-    await _audio.playAllLanguages(word, _languageOrder());
+    await _audio.playAllLanguages(word, _languageOrder(),
+        profile: _sessionVoice);
     _tappedIds.add(word.id);
     await widget.store.logEvent(ActivityEvent(
       timestampMs: tapStart.millisecondsSinceEpoch,
@@ -146,6 +163,10 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
     final lang =
         _languageOrder()[_random.nextInt(_languageOrder().length)];
     await Future<void>.delayed(const Duration(milliseconds: 600));
+    // Play the word once more in the session's voice right before the
+    // invitation, so the attempt is genuinely attributable to that voice.
+    final usedVoice = await _audio.playWord(word, lang, profile: _sessionVoice);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
     await _audio.speakInvitation(word, lang);
 
     final result = await _listener.listen();
@@ -157,12 +178,14 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
         language: lang,
         quality: result,
         sessionId: _sessionId,
+        voiceSource:
+            widget.store.settings.voiceExperimentEnabled ? usedVoice : null,
       ));
     }
     if (result == 'none' || result == null) {
       // Never force a response: play the word once more, praise the child's
       // attention, and move on.
-      await _audio.playWord(word, lang);
+      await _audio.playWord(word, lang, profile: _sessionVoice);
       await _audio.speakPraise(lang, forListening: true);
     } else {
       // Every attempt is praised. Approximate toddler pronunciation is
