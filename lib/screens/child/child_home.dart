@@ -242,26 +242,37 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
 
   Widget _buildGrid() {
     final words = _sessionWords;
-    final columns = words.length <= 4 ? 2 : 3;
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: GridView.count(
-        crossAxisCount: columns,
-        mainAxisSpacing: 16,
-        crossAxisSpacing: 16,
-        physics: const NeverScrollableScrollPhysics(),
-        children: [
-          for (final word in words)
-            _WordCard(
-              word: word,
-              photoPath: widget.store.photoFor(word.id),
-              glowing: _glowingWordId == word.id,
-              dimmed: _busy && _glowingWordId != word.id,
-              onTap: () => _onWordTap(word),
-            ),
-        ],
-      ),
-    );
+    return LayoutBuilder(builder: (context, constraints) {
+      // Fit every picture on screen with no scrolling, whatever the
+      // device shape (phone portrait, Fire tablet landscape, ...).
+      final landscape = constraints.maxWidth > constraints.maxHeight;
+      final columns = landscape
+          ? (words.length / 2).ceil().clamp(2, 3)
+          : (words.length <= 4 ? 2 : 3);
+      final rows = (words.length / columns).ceil();
+      final ratio = ((constraints.maxWidth - 32) / columns) /
+          ((constraints.maxHeight - 32) / rows);
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: GridView.count(
+          crossAxisCount: columns,
+          childAspectRatio: ratio.clamp(0.5, 2.5),
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 16,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (final word in words)
+              _WordCard(
+                word: word,
+                photoPath: widget.store.photoFor(word.id),
+                glowing: _glowingWordId == word.id,
+                dimmed: _busy && _glowingWordId != word.id,
+                onTap: () => _onWordTap(word),
+              ),
+          ],
+        ),
+      );
+    });
   }
 }
 
@@ -354,11 +365,12 @@ class _ParentCornerButton extends StatefulWidget {
 class _ParentCornerButtonState extends State<_ParentCornerButton> {
   Timer? _holdTimer;
 
-  void _startHold(_) {
+  void _startHold() {
+    _holdTimer?.cancel();
     _holdTimer = Timer(const Duration(seconds: 3), widget.onUnlocked);
   }
 
-  void _cancelHold([_]) {
+  void _cancelHold() {
     _holdTimer?.cancel();
   }
 
@@ -370,10 +382,13 @@ class _ParentCornerButtonState extends State<_ParentCornerButton> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: _startHold,
-      onTapUp: _cancelHold,
-      onTapCancel: _cancelHold,
+    // Raw pointer events (not tap gestures) so any release or slide-away
+    // reliably cancels the hold — a toddler's quick taps can never open it.
+    return Listener(
+      onPointerDown: (_) => _startHold(),
+      onPointerUp: (_) => _cancelHold(),
+      onPointerCancel: (_) => _cancelHold(),
+      onPointerMove: (_) => _cancelHold(),
       child: Opacity(
         opacity: 0.25,
         child: Container(

@@ -47,10 +47,25 @@ class AudioService {
       await _filePlayer.onPlayerComplete.first
           .timeout(const Duration(seconds: 6), onTimeout: () {});
     } else {
+      await _speakSafely(
+          word.textFor(lang, spanishVariant: store.settings.spanishVariantKey),
+          lang,
+          store.settings.speechVolume);
+    }
+  }
+
+  /// Speak with a timeout so a missing voice (e.g. in a web preview or on a
+  /// device without a Romanian voice installed) can never freeze the child's
+  /// session.
+  Future<void> _speakSafely(String text, String lang, double volume) async {
+    try {
       await _tts.setLanguage(_localeFor(lang));
-      await _tts.setVolume(store.settings.speechVolume);
-      await _tts.speak(
-          word.textFor(lang, spanishVariant: store.settings.spanishVariantKey));
+      await _tts.setVolume(volume);
+      await _tts
+          .speak(text)
+          .timeout(const Duration(seconds: 8), onTimeout: () => null);
+    } catch (_) {
+      // Sound problems must never break play.
     }
   }
 
@@ -73,9 +88,7 @@ class AudioService {
       'es' => '¿Puedes decir $text?',
       _ => 'Can you say $text?',
     };
-    await _tts.setLanguage(_localeFor(lang));
-    await _tts.setVolume(store.settings.speechVolume);
-    await _tts.speak(phrase);
+    await _speakSafely(phrase, lang, store.settings.speechVolume);
   }
 
   /// Warm praise — used for every attempt, and for good listening too.
@@ -87,9 +100,7 @@ class AudioService {
       'es' => forListening ? '¡Qué bien escuchas!' : '¡Muy bien!',
       _ => forListening ? 'Great listening!' : 'Yay! Well done!',
     };
-    await _tts.setLanguage(_localeFor(lang));
-    await _tts.setVolume(store.settings.praiseVolume);
-    await _tts.speak(phrase);
+    await _speakSafely(phrase, lang, store.settings.praiseVolume);
   }
 
   /// Simple synthesized chimes (no bundled audio assets needed).

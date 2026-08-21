@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
 import '../data/starter_words.dart';
@@ -11,10 +12,13 @@ import '../models/word.dart';
 
 /// All persistence. Everything lives in the app's private documents folder
 /// on the device: no cloud, no account, no uploads, ever.
+///
+/// In a web browser (used only for previews/demos) there is no app folder,
+/// so everything runs in memory and nothing survives a page reload.
 class Store {
   Store._(this._dir);
 
-  final Directory _dir;
+  final Directory? _dir; // null on web: in-memory preview mode
 
   static Store? _instance;
   AppSettings settings = AppSettings();
@@ -23,6 +27,12 @@ class Store {
 
   static Future<Store> load() async {
     if (_instance != null) return _instance!;
+    if (kIsWeb) {
+      final store = Store._(null);
+      store.settings.activeWordIds = starterWords.map((w) => w.id).toList();
+      _instance = store;
+      return store;
+    }
     final docs = await getApplicationDocumentsDirectory();
     final dir = Directory('${docs.path}/tiny_talker');
     await dir.create(recursive: true);
@@ -34,9 +44,9 @@ class Store {
     return store;
   }
 
-  File get _settingsFile => File('${_dir.path}/settings.json');
-  File get _eventsFile => File('${_dir.path}/events.jsonl');
-  File get _planFile => File('${_dir.path}/plan.json');
+  File get _settingsFile => File('${_dir!.path}/settings.json');
+  File get _eventsFile => File('${_dir!.path}/events.jsonl');
+  File get _planFile => File('${_dir!.path}/plan.json');
 
   Future<void> _loadAll() async {
     if (await _settingsFile.exists()) {
@@ -60,11 +70,13 @@ class Store {
   }
 
   Future<void> saveSettings() async {
+    if (_dir == null) return;
     await _settingsFile.writeAsString(jsonEncode(settings.toJson()));
   }
 
   Future<void> savePlan(WeeklyPlan plan) async {
     currentPlan = plan;
+    if (_dir == null) return;
     await _planFile.writeAsString(jsonEncode(plan.toJson()));
   }
 
@@ -72,6 +84,7 @@ class Store {
 
   Future<void> logEvent(ActivityEvent event) async {
     _events.add(event);
+    if (_dir == null) return;
     await _eventsFile.writeAsString('${jsonEncode(event.toJson())}\n',
         mode: FileMode.append);
   }
@@ -79,11 +92,13 @@ class Store {
   /// Parent control: erase all activity history.
   Future<void> deleteHistory() async {
     _events = [];
+    if (_dir == null) return;
     if (await _eventsFile.exists()) await _eventsFile.delete();
   }
 
   /// Parent control: export history as a JSON file and return its path.
   Future<String> exportHistory() async {
+    if (_dir == null) return '';
     final out = File('${_dir.path}/tiny_talker_history_export.json');
     await out.writeAsString(jsonEncode({
       'exportedAt': DateTime.now().toIso8601String(),
@@ -124,17 +139,18 @@ class Store {
   // ---- Family voice recordings ----
 
   String recordingPath(String wordId, String lang) =>
-      '${_dir.path}/recordings/${wordId}_$lang.m4a';
+      _dir == null ? '' : '${_dir.path}/recordings/${wordId}_$lang.m4a';
 
   bool hasRecording(String wordId, String lang) =>
-      File(recordingPath(wordId, lang)).existsSync();
+      _dir != null && File(recordingPath(wordId, lang)).existsSync();
 
   Future<void> deleteRecording(String wordId, String lang) async {
+    if (_dir == null) return;
     final f = File(recordingPath(wordId, lang));
     if (await f.exists()) await f.delete();
   }
 
-  String photoDir() => '${_dir.path}/photos';
+  String photoDir() => _dir == null ? '' : '${_dir.path}/photos';
 
   // ---- Daily usage (to enforce the 6-minute daily cap) ----
 
