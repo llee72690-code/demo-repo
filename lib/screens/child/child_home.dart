@@ -387,14 +387,24 @@ class _ParentCornerButton extends StatefulWidget {
 
 class _ParentCornerButtonState extends State<_ParentCornerButton> {
   Timer? _holdTimer;
+  Offset? _downPosition;
 
-  void _startHold() {
+  void _startHold(Offset position) {
     _holdTimer?.cancel();
+    _downPosition = position;
     _holdTimer = Timer(const Duration(seconds: 3), widget.onUnlocked);
   }
 
   void _cancelHold() {
     _holdTimer?.cancel();
+    _downPosition = null;
+  }
+
+  // A real finger held still for three seconds always jitters a little, so
+  // only a real slide-away (beyond this slop radius) cancels the hold.
+  void _maybeCancelOnMove(Offset position) {
+    final down = _downPosition;
+    if (down != null && (position - down).distance > 24) _cancelHold();
   }
 
   @override
@@ -408,10 +418,10 @@ class _ParentCornerButtonState extends State<_ParentCornerButton> {
     // Raw pointer events (not tap gestures) so any release or slide-away
     // reliably cancels the hold — a toddler's quick taps can never open it.
     return Listener(
-      onPointerDown: (_) => _startHold(),
+      onPointerDown: (e) => _startHold(e.position),
       onPointerUp: (_) => _cancelHold(),
       onPointerCancel: (_) => _cancelHold(),
-      onPointerMove: (_) => _cancelHold(),
+      onPointerMove: (e) => _maybeCancelOnMove(e.position),
       child: Opacity(
         opacity: 0.25,
         child: Container(
