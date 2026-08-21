@@ -1,0 +1,158 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../models/settings.dart';
+import '../models/word.dart';
+import 'store.dart';
+
+/// Everything the child hears. Family recordings are preferred when the
+/// family chose them; the device's built-in offline voices cover the rest.
+class AudioService {
+  AudioService(this.store);
+
+  final Store store;
+  final FlutterTts _tts = FlutterTts();
+  final AudioPlayer _filePlayer = AudioPlayer();
+  final AudioPlayer _effectPlayer = AudioPlayer();
+  bool _initialized = false;
+
+  static const ttsLocales = {'en': 'en-US', 'ro': 'ro-RO'};
+
+  Future<void> init() async {
+    if (_initialized) return;
+    await _tts.awaitSpeakCompletion(true);
+    // Slow, clear speech suits a 2-year-old.
+    await _tts.setSpeechRate(0.4);
+    _initialized = true;
+  }
+
+  String _localeFor(String lang) {
+    if (lang == 'es') return spanishVariantTtsLocale[store.settings.spanishVariant]!;
+    return ttsLocales[lang] ?? 'en-US';
+  }
+
+  /// Speak one word in one language, preferring a family recording.
+  Future<void> playWord(WordEntry word, String lang) async {
+    await init();
+    final mode = store.settings.voiceMode;
+    final useRecording = mode != VoiceMode.device && store.hasRecording(word.id, lang);
+    if (useRecording) {
+      await _filePlayer.setVolume(store.settings.speechVolume);
+      await _filePlayer.play(DeviceFileSource(store.recordingPath(word.id, lang)));
+      await _filePlayer.onPlayerComplete.first
+          .timeout(const Duration(seconds: 6), onTimeout: () {});
+    } else {
+      await _tts.setLanguage(_localeFor(lang));
+      await _tts.setVolume(store.settings.speechVolume);
+      await _tts.speak(
+          word.textFor(lang, spanishVariant: store.settings.spanishVariantKey));
+    }
+  }
+
+  /// Play the word in all three languages with a short pause between each.
+  Future<void> playAllLanguages(WordEntry word, List<String> order) async {
+    for (var i = 0; i < order.length; i++) {
+      await playWord(word, order[i]);
+      if (i < order.length - 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+      }
+    }
+  }
+
+  /// Gentle spoken invitation to repeat one word, in the given language.
+  Future<void> speakInvitation(WordEntry word, String lang) async {
+    await init();
+    final text = word.textFor(lang, spanishVariant: store.settings.spanishVariantKey);
+    final phrase = switch (lang) {
+      'ro' => 'Poți spune $text?',
+      'es' => '¿Puedes decir $text?',
+      _ => 'Can you say $text?',
+    };
+    await _tts.setLanguage(_localeFor(lang));
+    await _tts.setVolume(store.settings.speechVolume);
+    await _tts.speak(phrase);
+  }
+
+  /// Warm praise — used for every attempt, and for good listening too.
+  /// Never negative; the child is never told they are wrong.
+  Future<void> speakPraise(String lang, {bool forListening = false}) async {
+    await init();
+    final phrase = switch (lang) {
+      'ro' => forListening ? 'Bravo că asculți!' : 'Bravo!',
+      'es' => forListening ? '¡Qué bien escuchas!' : '¡Muy bien!',
+      _ => forListening ? 'Great listening!' : 'Yay! Well done!',
+    };
+    await _tts.setLanguage(_localeFor(lang));
+    await _tts.setVolume(store.settings.praiseVolume);
+    await _tts.speak(phrase);
+  }
+
+  /// Simple synthesized chimes (no bundled audio assets needed).
+  Future<void> playChime({bool goodbye = false}) async {
+    final vol = store.settings.effectsVolume;
+    if (vol <= 0) return;
+    try {
+      final path = await _chimeFile(goodbye: goodbye);
+      await _effectPlayer.setVolume(vol);
+      await _effectPlayer.play(DeviceFileSource(path));
+    } catch (_) {
+      // Effects are decorative; never let them break the child's session.
+    }
+  }
+
+  Future<String> _chimeFile({required bool goodbye}) async {
+    final tmp = await getTemporaryDirectory();
+    final file = File('${tmp.path}/${goodbye ? 'chime_bye' : 'chime_hi'}.wav');
+    if (await file.exists()) return file.path;
+    final notes = goodbye ? [660.0, 550.0, 440.0] : [523.25, 659.25, 783.99];
+    await file.writeAsBytes(_wavBlips(notes));
+    return file.path;
+  }
+
+  /// Generate a tiny WAV of soft sine blips at the given frequencies.
+  static Uint8List _wavBlips(List<double> freqs,
+      {int sampleRate = 22050, double noteSeconds = 0.18}) {
+    final samplesPerNote = (sampleRate * noteSeconds).round();
+    final total = samplesPerNote * freqs.length;
+    final data = Int16List(total);
+    for (var n = 0; n < freqs.length; n++) {
+      for (var i = 0; i < samplesPerNote; i++) {
+        final t = i / sampleRate;
+        final envelope = sin(pi * i / samplesPerNote); // soft fade in/out
+        final v = sin(2 * pi * freqs[n] * t) * envelope * 0.5;
+        data[n * samplesPerNote + i] = (v * 32767).round();
+      }
+    }
+    final byteData = data.buffer.asUint8List();
+    final header = BytesBuilder();
+    void writeString(String s) => header.add(s.codeUnits);
+    void write32(int v) =>
+        header.add([v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff]);
+    void write16(int v) => header.add([v & 0xff, (v >> 8) & 0xff]);
+    writeString('RIFF');
+    write32(36 + byteData.length);
+    writeString('WAVE');
+    writeString('fmt ');
+    write32(16);
+    write16(1); // PCM
+    write16(1); // mono
+    write32(sampleRate);
+    write32(sampleRate * 2);
+    write16(2);
+    write16(16);
+    writeString('data');
+    write32(byteData.length);
+    header.add(byteData);
+    return header.toBytes();
+  }
+
+  Future<void> stop() async {
+    await _tts.stop();
+    await _filePlayer.stop();
+  }
+}

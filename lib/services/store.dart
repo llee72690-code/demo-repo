@@ -1,0 +1,153 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
+import '../data/starter_words.dart';
+import '../models/events.dart';
+import '../models/plan.dart';
+import '../models/settings.dart';
+import '../models/word.dart';
+
+/// All persistence. Everything lives in the app's private documents folder
+/// on the device: no cloud, no account, no uploads, ever.
+class Store {
+  Store._(this._dir);
+
+  final Directory _dir;
+
+  static Store? _instance;
+  AppSettings settings = AppSettings();
+  WeeklyPlan? currentPlan;
+  List<ActivityEvent> _events = [];
+
+  static Future<Store> load() async {
+    if (_instance != null) return _instance!;
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docs.path}/tiny_talker');
+    await dir.create(recursive: true);
+    await Directory('${dir.path}/recordings').create(recursive: true);
+    await Directory('${dir.path}/photos').create(recursive: true);
+    final store = Store._(dir);
+    await store._loadAll();
+    _instance = store;
+    return store;
+  }
+
+  File get _settingsFile => File('${_dir.path}/settings.json');
+  File get _eventsFile => File('${_dir.path}/events.jsonl');
+  File get _planFile => File('${_dir.path}/plan.json');
+
+  Future<void> _loadAll() async {
+    if (await _settingsFile.exists()) {
+      settings = AppSettings.fromJson(
+          jsonDecode(await _settingsFile.readAsString()) as Map<String, dynamic>);
+    }
+    if (settings.activeWordIds.isEmpty) {
+      settings.activeWordIds = starterWords.map((w) => w.id).toList();
+    }
+    if (await _eventsFile.exists()) {
+      _events = (await _eventsFile.readAsLines())
+          .where((l) => l.trim().isNotEmpty)
+          .map((l) =>
+              ActivityEvent.fromJson(jsonDecode(l) as Map<String, dynamic>))
+          .toList();
+    }
+    if (await _planFile.exists()) {
+      currentPlan = WeeklyPlan.fromJson(
+          jsonDecode(await _planFile.readAsString()) as Map<String, dynamic>);
+    }
+  }
+
+  Future<void> saveSettings() async {
+    await _settingsFile.writeAsString(jsonEncode(settings.toJson()));
+  }
+
+  Future<void> savePlan(WeeklyPlan plan) async {
+    currentPlan = plan;
+    await _planFile.writeAsString(jsonEncode(plan.toJson()));
+  }
+
+  List<ActivityEvent> get events => List.unmodifiable(_events);
+
+  Future<void> logEvent(ActivityEvent event) async {
+    _events.add(event);
+    await _eventsFile.writeAsString('${jsonEncode(event.toJson())}\n',
+        mode: FileMode.append);
+  }
+
+  /// Parent control: erase all activity history.
+  Future<void> deleteHistory() async {
+    _events = [];
+    if (await _eventsFile.exists()) await _eventsFile.delete();
+  }
+
+  /// Parent control: export history as a JSON file and return its path.
+  Future<String> exportHistory() async {
+    final out = File('${_dir.path}/tiny_talker_history_export.json');
+    await out.writeAsString(jsonEncode({
+      'exportedAt': DateTime.now().toIso8601String(),
+      'events': _events.map((e) => e.toJson()).toList(),
+    }));
+    return out.path;
+  }
+
+  // ---- Words ----
+
+  /// The currently active words, resolved to entries and with caregiver
+  /// names applied.
+  List<WordEntry> get activeWords {
+    final result = <WordEntry>[];
+    for (final id in settings.activeWordIds) {
+      final w = findWord(id, custom: settings.customWords);
+      if (w == null) continue;
+      if (w.isCaregiver) {
+        final name = w.id == 'mommy' ? settings.caregiver1 : settings.caregiver2;
+        result.add(WordEntry(
+          id: w.id,
+          emoji: w.emoji,
+          en: name,
+          ro: name,
+          es: name,
+          familiarity: w.familiarity,
+          isCaregiver: true,
+        ));
+      } else {
+        result.add(w);
+      }
+    }
+    return result;
+  }
+
+  String? photoFor(String wordId) => settings.photoOverrides[wordId];
+
+  // ---- Family voice recordings ----
+
+  String recordingPath(String wordId, String lang) =>
+      '${_dir.path}/recordings/${wordId}_$lang.m4a';
+
+  bool hasRecording(String wordId, String lang) =>
+      File(recordingPath(wordId, lang)).existsSync();
+
+  Future<void> deleteRecording(String wordId, String lang) async {
+    final f = File(recordingPath(wordId, lang));
+    if (await f.exists()) await f.delete();
+  }
+
+  String photoDir() => '${_dir.path}/photos';
+
+  // ---- Daily usage (to enforce the 6-minute daily cap) ----
+
+  int secondsUsedToday(DateTime now) {
+    var ms = 0;
+    for (final e in _events) {
+      if (e.type == 'session_end' &&
+          e.time.year == now.year &&
+          e.time.month == now.month &&
+          e.time.day == now.day) {
+        ms += e.durationMs ?? 0;
+      }
+    }
+    return ms ~/ 1000;
+  }
+}
