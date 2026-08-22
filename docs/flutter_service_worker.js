@@ -23,7 +23,7 @@ const RESOURCES = {"icons/Icon-maskable-512.png": "301a7604d45b3e739efc881eb0489
 "canvaskit/skwasm.js.symbols": "0088242d10d7e7d6d2649d1fe1bda7c1",
 "canvaskit/canvaskit.wasm": "07b9f5853202304d3b0749d9306573cc",
 "favicon.png": "5dcef449791fa27946b3d35ad8803796",
-"flutter_bootstrap.js": "5f9cf8d617273beb9b526136ac2eee47",
+"flutter_bootstrap.js": "9b8fbaafe0067056018d466d9f5229ed",
 "version.json": "029b709a335842822346fb8e99adfa4f",
 "assets/fonts/MaterialIcons-Regular.otf": "c7c96d72ec4abeb0ef2384cd0869789e",
 "assets/AssetManifest.json": "a6c0a9caeac5c8fbdc9b96dcbd592efb",
@@ -35,7 +35,7 @@ const RESOURCES = {"icons/Icon-maskable-512.png": "301a7604d45b3e739efc881eb0489
 "assets/packages/cupertino_icons/assets/CupertinoIcons.ttf": "33b7d9392238c04c131b6ce224e13711",
 "assets/AssetManifest.bin": "d6d96d41e2ab0f9307e332de567cd843",
 "assets/FontManifest.json": "dc3d03800ccca4601324923c0b1d6d57",
-"main.dart.js": "341581545d9d22db248c313e0d3eeab1",
+"main.dart.js": "4a491612597e1dfb861815e23cea391c",
 "manifest.json": "a6ed38ae05245bc1b4fe8e16f54569c8"};
 // The application shell files that are downloaded before a service worker can
 // start.
