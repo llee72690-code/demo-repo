@@ -387,19 +387,29 @@ class _ParentCornerButton extends StatefulWidget {
   State<_ParentCornerButton> createState() => _ParentCornerButtonState();
 }
 
-class _ParentCornerButtonState extends State<_ParentCornerButton> {
-  Timer? _holdTimer;
+class _ParentCornerButtonState extends State<_ParentCornerButton>
+    with SingleTickerProviderStateMixin {
+  // The 3-second hold doubles as progress feedback for the parent: a thin
+  // ring fills while holding, so a grown-up knows it is working and does not
+  // give up. It only appears mid-hold, staying boring for the child.
+  late final AnimationController _progress =
+      AnimationController(vsync: this, duration: const Duration(seconds: 3))
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed) {
+            _progress.reset();
+            widget.onUnlocked();
+          }
+        });
   Offset? _downPosition;
 
   void _startHold(Offset position) {
-    _holdTimer?.cancel();
     _downPosition = position;
-    _holdTimer = Timer(const Duration(seconds: 3), widget.onUnlocked);
+    _progress.forward(from: 0);
   }
 
   void _cancelHold() {
-    _holdTimer?.cancel();
     _downPosition = null;
+    _progress.reset();
   }
 
   // A real finger held still for three seconds always jitters a little, so
@@ -411,7 +421,7 @@ class _ParentCornerButtonState extends State<_ParentCornerButton> {
 
   @override
   void dispose() {
-    _cancelHold();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -424,14 +434,30 @@ class _ParentCornerButtonState extends State<_ParentCornerButton> {
       onPointerUp: (_) => _cancelHold(),
       onPointerCancel: (_) => _cancelHold(),
       onPointerMove: (e) => _maybeCancelOnMove(e.position),
-      child: Opacity(
-        opacity: 0.25,
-        child: Container(
-          width: 44,
-          height: 44,
-          alignment: Alignment.center,
-          child: const Icon(Icons.settings, size: 22, color: Colors.black54),
-        ),
+      child: AnimatedBuilder(
+        animation: _progress,
+        builder: (context, _) {
+          final holding = _progress.value > 0;
+          return Opacity(
+            opacity: holding ? 0.85 : 0.25,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (holding)
+                    CircularProgressIndicator(
+                        value: _progress.value,
+                        strokeWidth: 3,
+                        color: Colors.black45),
+                  const Icon(Icons.settings,
+                      size: 22, color: Colors.black54),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
