@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
@@ -253,6 +254,20 @@ class _WordSheetState extends State<_WordSheet> {
           Text('Family voice recordings',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
+          if (kIsWeb) ...[
+            const SizedBox(height: 4),
+            Card(
+              color: Colors.amber.shade50,
+              child: const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                    'Voice recording is not available in this browser preview '
+                    '— nothing you record here is saved. Recording works in '
+                    'the installed app on your phone or tablet, where '
+                    'recordings stay on the device and are never uploaded.'),
+              ),
+            ),
+          ] else ...[
           const Text(
               'Record a voice saying the word once, warmly and slowly. Recorded voices are preferred over the device voice. The third slot is for any other voice your family has the right to use (a grandparent, a friend...) — rename it in Settings.'),
           const SizedBox(height: 8),
@@ -292,6 +307,7 @@ class _WordSheetState extends State<_WordSheet> {
                 ],
               ],
             ),
+          ],
           const Divider(height: 32),
           Wrap(
             spacing: 8,
