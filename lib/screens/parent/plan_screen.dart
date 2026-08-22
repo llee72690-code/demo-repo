@@ -28,6 +28,7 @@ class _PlanScreenState extends State<PlanScreen> {
         'device': 'the computer voice',
         'playful': 'the playful voice',
       },
+      focusLanguage: s.focusLanguage,
     );
     await widget.store.savePlan(planner.build());
     if (mounted) setState(() {});

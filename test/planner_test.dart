@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiny_talker/models/events.dart';
 import 'package:tiny_talker/models/word.dart';
+import 'package:tiny_talker/services/language_choice.dart';
 import 'package:tiny_talker/services/planner.dart';
 
 // Tests for every weekly-plan rule in the family's specification.
@@ -268,6 +271,48 @@ void main() {
           allEvents: [tap('a', daysAgo(1))],
           now: now).build();
       expect(plan.days, hasLength(7));
+    });
+  });
+
+  group('focus language', () {
+    test('invitations favour the focus language about 60% of the time', () {
+      final random = Random(42);
+      final counts = <String, int>{};
+      for (var i = 0; i < 3000; i++) {
+        final lang =
+            pickInvitationLanguage(const ['en', 'ro', 'es'], 'ro', random);
+        counts[lang] = (counts[lang] ?? 0) + 1;
+      }
+      expect(counts['ro']!, greaterThan(1650)); // ~60% of 3000
+      expect(counts['ro']!, lessThan(1950));
+      // The other languages still get real speaking practice.
+      expect(counts['en']!, greaterThan(400));
+      expect(counts['es']!, greaterThan(400));
+    });
+
+    test('without a focus the choice is roughly uniform', () {
+      final random = Random(7);
+      final counts = <String, int>{};
+      for (var i = 0; i < 3000; i++) {
+        final lang =
+            pickInvitationLanguage(const ['en', 'ro', 'es'], null, random);
+        counts[lang] = (counts[lang] ?? 0) + 1;
+      }
+      for (final lang in ['en', 'ro', 'es']) {
+        expect(counts[lang]!, greaterThan(800));
+        expect(counts[lang]!, lessThan(1200));
+      }
+    });
+
+    test('weekly plan explains the focus language in plain words', () {
+      final plan = WeeklyPlanner(
+        activeWords: [word('a', familiarity: 3)],
+        allEvents: [tap('a', daysAgo(1))],
+        now: now,
+        focusLanguage: 'ro',
+      ).build();
+      expect(plan.notes.join(' '), contains('Romanian'));
+      expect(plan.notes.join(' '), contains('never require an answer'));
     });
   });
 

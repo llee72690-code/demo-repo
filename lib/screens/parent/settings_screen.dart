@@ -72,6 +72,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _save();
           },
         ),
+        ListTile(
+          title: const Text('Language to encourage'),
+          subtitle: const Text(
+              'All three languages still play on every tap; the "Can you say…?" invitations come in this language more often.'),
+          trailing: DropdownButton<String>(
+            value: s.focusLanguage ?? 'balanced',
+            onChanged: (v) {
+              s.focusLanguage = v == 'balanced' ? null : v;
+              _save();
+            },
+            items: const [
+              DropdownMenuItem(value: 'balanced', child: Text('Balanced')),
+              DropdownMenuItem(value: 'en', child: Text('English')),
+              DropdownMenuItem(value: 'ro', child: Text('Romanian')),
+              DropdownMenuItem(value: 'es', child: Text('Spanish')),
+            ],
+          ),
+        ),
         _nameField('What your child calls caregiver 1 (the "Mommy" picture)',
             s.caregiver1, (v) {
           s.caregiver1 = v;

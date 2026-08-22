@@ -43,6 +43,7 @@ class AppSettings {
     this.voiceExperimentEnabled = false,
     this.guestLabel = 'Guest',
     this.playfulDeviceVoice = false,
+    this.focusLanguage,
   })  : languageOrder = languageOrder ?? ['en', 'ro', 'es'],
         activeWordIds = activeWordIds ?? [],
         customWords = customWords ?? [],
@@ -90,6 +91,13 @@ class AppSettings {
   /// sing-songy — the toddler-presenter quality) instead of the plain one.
   bool playfulDeviceVoice;
 
+  /// Language ('en' | 'ro' | 'es') the family most wants to encourage the
+  /// child to SPEAK right now, or null for balanced. Every tap still plays
+  /// all three languages; the focus language only gets more of the gentle
+  /// "Can you say…?" invitations. Useful when the child understands a home
+  /// language well but prefers answering in the community language.
+  String? focusLanguage;
+
   String get spanishVariantKey => spanishVariant.name;
 
   /// Human label for a voice profile id.
@@ -119,6 +127,7 @@ class AppSettings {
         'voiceExperimentEnabled': voiceExperimentEnabled,
         'guestLabel': guestLabel,
         'playfulDeviceVoice': playfulDeviceVoice,
+        'focusLanguage': focusLanguage,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -150,5 +159,6 @@ class AppSettings {
         voiceExperimentEnabled: json['voiceExperimentEnabled'] as bool? ?? false,
         guestLabel: json['guestLabel'] as String? ?? 'Guest',
         playfulDeviceVoice: json['playfulDeviceVoice'] as bool? ?? false,
+        focusLanguage: json['focusLanguage'] as String?,
       );
 }

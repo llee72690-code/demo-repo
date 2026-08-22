@@ -20,6 +20,7 @@ class AudioService {
   final AudioPlayer _filePlayer = AudioPlayer();
   final AudioPlayer _effectPlayer = AudioPlayer();
   bool _initialized = false;
+  final Map<String, bool> _localeAvailable = {};
 
   static const ttsLocales = {'en': 'en-US', 'ro': 'ro-RO'};
 
@@ -83,12 +84,36 @@ class AudioService {
     return profile == 'playful' ? 'playful' : 'device';
   }
 
+  /// A wrong-language voice reading Romanian or Spanish text teaches the
+  /// child WRONG sounds — worse than silence. If the device has no voice for
+  /// the language, skip speaking instead of mangling. English is always
+  /// attempted (a device without any English voice is vanishingly rare).
+  Future<bool> _canSpeak(String lang) async {
+    if (lang == 'en') return true;
+    final locale = _localeFor(lang);
+    final cached = _localeAvailable[locale];
+    if (cached != null) return cached;
+    var available = true;
+    try {
+      final result = await _tts
+          .isLanguageAvailable(locale)
+          .timeout(const Duration(seconds: 3), onTimeout: () => true);
+      available = result != false;
+    } catch (_) {
+      // If the check itself fails, err on the side of speaking.
+      available = true;
+    }
+    _localeAvailable[locale] = available;
+    return available;
+  }
+
   /// Speak with a timeout so a missing voice (e.g. in a web preview or on a
   /// device without a Romanian voice installed) can never freeze the child's
   /// session.
   Future<void> _speakSafely(String text, String lang, double volume,
       {double pitch = 1.0}) async {
     try {
+      if (!await _canSpeak(lang)) return;
       await _tts.setLanguage(_localeFor(lang));
       await _tts.setPitch(pitch);
       await _tts.setVolume(volume);

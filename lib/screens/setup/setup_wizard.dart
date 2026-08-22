@@ -25,9 +25,10 @@ class _SetupWizardState extends State<SetupWizard> {
   final _name2 = TextEditingController(text: 'Dada');
   VoiceMode _voiceMode = VoiceMode.both;
   LanguageOrderMode _orderMode = LanguageOrderMode.fixed;
+  String? _focusLanguage;
   final Set<String> _notRelevant = {};
 
-  static const _pageCount = 6;
+  static const _pageCount = 7;
 
   Future<void> _finish() async {
     final s = widget.store.settings;
@@ -36,6 +37,7 @@ class _SetupWizardState extends State<SetupWizard> {
     s.caregiver2 = _name2.text.trim().isEmpty ? 'Dada' : _name2.text.trim();
     s.voiceMode = _voiceMode;
     s.orderMode = _orderMode;
+    s.focusLanguage = _focusLanguage;
 
     // Start from the automatic 30 starter words; swap out anything the
     // family marked as not relevant, refilling from the catalog so the
@@ -81,6 +83,7 @@ class _SetupWizardState extends State<SetupWizard> {
           _namesPage(),
           _voicesPage(),
           _orderPage(),
+          _focusPage(),
           _wordsPage(),
         ],
       ),
@@ -199,6 +202,32 @@ class _SetupWizardState extends State<SetupWizard> {
           groupValue: _orderMode,
           onChanged: (v) => setState(() => _orderMode = v!),
         ),
+      ]);
+
+  Widget _focusPage() => _wrap('A language to encourage?', [
+        const Text(
+            'Every tap always plays all three languages. If your child understands '
+            'one language well but prefers answering in another, choose it here: '
+            'the gentle "Can you say…?" invitations will come in that language '
+            'more often. You can change this anytime.'),
+        const SizedBox(height: 8),
+        RadioListTile<String?>(
+          title: const Text('Balanced — no preference'),
+          value: null,
+          groupValue: _focusLanguage,
+          onChanged: (v) => setState(() => _focusLanguage = v),
+        ),
+        for (final (code, label) in [
+          ('en', 'English'),
+          ('ro', 'Romanian'),
+          ('es', 'Spanish')
+        ])
+          RadioListTile<String?>(
+            title: Text(label),
+            value: code,
+            groupValue: _focusLanguage,
+            onChanged: (v) => setState(() => _focusLanguage = v),
+          ),
       ]);
 
   Widget _wordsPage() => _wrap('Any words that don\'t fit your home?', [

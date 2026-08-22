@@ -25,6 +25,7 @@ class WeeklyPlanner {
     required this.now,
     this.languages = const ['en', 'ro', 'es'],
     this.voiceLabels = const {},
+    this.focusLanguage,
   });
 
   final List<WordEntry> activeWords;
@@ -34,6 +35,15 @@ class WeeklyPlanner {
 
   /// Optional display names for voice sources (e.g. 'caregiver1' -> 'Mama').
   final Map<String, String> voiceLabels;
+
+  /// Language the family chose to encourage ('en' | 'ro' | 'es'), if any.
+  final String? focusLanguage;
+
+  static const languageNames = {
+    'en': 'English',
+    'ro': 'Romanian',
+    'es': 'Spanish'
+  };
 
   /// Minimum invitations per voice before the comparison says anything.
   /// Below this, differences are noise, not preference.
@@ -299,6 +309,14 @@ class WeeklyPlanner {
     if (laggingLanguage != null) {
       notes.add(
           '${_langName(laggingLanguage)} received fewer attempts than the other two languages this week, so no new words are being added anywhere this week — we are slowing down and repeating familiar words, with extra gentle invitations in ${_langName(laggingLanguage)}.');
+    }
+    if (focusLanguage != null) {
+      notes.add(
+          'You chose to encourage ${languageNames[focusLanguage] ?? focusLanguage}: '
+          'every tap still plays all three languages, but the "Can you say…?" '
+          'invitations come in ${languageNames[focusLanguage] ?? focusLanguage} more often. '
+          'Understanding a language before speaking it is completely normal — '
+          'keep it playful and never require an answer.');
     }
 
     // ---- One-sentence engagement verdict, comparing to the week before ----

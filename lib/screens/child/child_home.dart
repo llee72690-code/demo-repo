@@ -9,6 +9,7 @@ import '../../models/settings.dart';
 import '../../models/word.dart';
 import '../../services/attempt_listener.dart';
 import '../../services/audio_service.dart';
+import '../../services/language_choice.dart';
 import '../../services/store.dart';
 import '../parent/parent_gate.dart';
 
@@ -161,8 +162,8 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
   Future<void> _inviteRepeat(WordEntry word) async {
     if (_sessionOver) return;
     setState(() => _busy = true);
-    final lang =
-        _languageOrder()[_random.nextInt(_languageOrder().length)];
+    final lang = pickInvitationLanguage(
+        _languageOrder(), widget.store.settings.focusLanguage, _random);
     await Future<void>.delayed(const Duration(milliseconds: 600));
     // Play the word once more in the session's voice right before the
     // invitation, so the attempt is genuinely attributable to that voice.
