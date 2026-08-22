@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -70,8 +71,14 @@ class AudioService {
     }
     if (chosen != null) {
       await _filePlayer.setVolume(store.settings.speechVolume);
-      await _filePlayer.play(DeviceFileSource(
-          store.recordingPath(word.id, lang, profile: chosen)));
+      if (kIsWeb) {
+        final url =
+            store.recordingDataUrl(word.id, lang, profile: chosen);
+        if (url != null) await _filePlayer.play(UrlSource(url));
+      } else {
+        await _filePlayer.play(DeviceFileSource(
+            store.recordingPath(word.id, lang, profile: chosen)));
+      }
       await _filePlayer.onPlayerComplete.first
           .timeout(const Duration(seconds: 6), onTimeout: () {});
       return chosen;

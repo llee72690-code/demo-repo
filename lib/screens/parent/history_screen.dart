@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -96,10 +97,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, children: [
-                  OutlinedButton.icon(
-                      onPressed: _export,
-                      icon: const Icon(Icons.ios_share),
-                      label: const Text('Export')),
+                  if (!kIsWeb)
+                    OutlinedButton.icon(
+                        onPressed: _export,
+                        icon: const Icon(Icons.ios_share),
+                        label: const Text('Export')),
                   OutlinedButton.icon(
                       onPressed: _deleteAll,
                       icon: const Icon(Icons.delete_outline),

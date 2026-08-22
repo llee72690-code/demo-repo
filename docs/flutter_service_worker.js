@@ -23,19 +23,19 @@ const RESOURCES = {"icons/Icon-maskable-512.png": "301a7604d45b3e739efc881eb0489
 "canvaskit/skwasm.js.symbols": "0088242d10d7e7d6d2649d1fe1bda7c1",
 "canvaskit/canvaskit.wasm": "07b9f5853202304d3b0749d9306573cc",
 "favicon.png": "5dcef449791fa27946b3d35ad8803796",
-"flutter_bootstrap.js": "17f317f40fc81801d155ae5cd0c1c595",
+"flutter_bootstrap.js": "5f9cf8d617273beb9b526136ac2eee47",
 "version.json": "029b709a335842822346fb8e99adfa4f",
-"assets/fonts/MaterialIcons-Regular.otf": "037e045fd24c30c25d5247c60c361fb1",
+"assets/fonts/MaterialIcons-Regular.otf": "c7c96d72ec4abeb0ef2384cd0869789e",
 "assets/AssetManifest.json": "a6c0a9caeac5c8fbdc9b96dcbd592efb",
 "assets/AssetManifest.bin.json": "f2d7e0e0a54786c73ccbe6ca8a2a2dac",
 "assets/shaders/ink_sparkle.frag": "ecc85a2e95f5e9f53123dcaf8cb9b6ce",
-"assets/NOTICES": "45b9957c24b2f6c460fef0c86dcd9695",
+"assets/NOTICES": "407ff6bb6380a4bc157e6f2127b68d15",
 "assets/packages/record_web/assets/js/record.worklet.js": "6d247986689d283b7e45ccdf7214c2ff",
 "assets/packages/record_web/assets/js/record.fixwebmduration.js": "1f0108ea80c8951ba702ced40cf8cdce",
 "assets/packages/cupertino_icons/assets/CupertinoIcons.ttf": "33b7d9392238c04c131b6ce224e13711",
 "assets/AssetManifest.bin": "d6d96d41e2ab0f9307e332de567cd843",
 "assets/FontManifest.json": "dc3d03800ccca4601324923c0b1d6d57",
-"main.dart.js": "6585dce4af8adf370bc4316261b6c146",
+"main.dart.js": "341581545d9d22db248c313e0d3eeab1",
 "manifest.json": "a6ed38ae05245bc1b4fe8e16f54569c8"};
 // The application shell files that are downloaded before a service worker can
 // start.

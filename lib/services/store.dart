@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/starter_words.dart';
 import '../models/events.dart';
@@ -13,12 +15,14 @@ import '../models/word.dart';
 /// All persistence. Everything lives in the app's private documents folder
 /// on the device: no cloud, no account, no uploads, ever.
 ///
-/// In a web browser (used only for previews/demos) there is no app folder,
-/// so everything runs in memory and nothing survives a page reload.
+/// In a web browser the same data (settings, history, plan, and voice
+/// recordings) is kept in the browser's local storage on that device only —
+/// still never uploaded anywhere. Clearing the browser's site data erases it.
 class Store {
-  Store._(this._dir);
+  Store._(this._dir, this._prefs);
 
-  final Directory? _dir; // null on web: in-memory preview mode
+  final Directory? _dir; // native storage; null on web
+  final SharedPreferences? _prefs; // web storage; null on native
 
   static Store? _instance;
   AppSettings settings = AppSettings();
@@ -28,8 +32,9 @@ class Store {
   static Future<Store> load() async {
     if (_instance != null) return _instance!;
     if (kIsWeb) {
-      final store = Store._(null);
-      store.settings.activeWordIds = starterWords.map((w) => w.id).toList();
+      final prefs = await SharedPreferences.getInstance();
+      final store = Store._(null, prefs);
+      store._loadAllWeb();
       _instance = store;
       return store;
     }
@@ -38,7 +43,7 @@ class Store {
     await dir.create(recursive: true);
     await Directory('${dir.path}/recordings').create(recursive: true);
     await Directory('${dir.path}/photos').create(recursive: true);
-    final store = Store._(dir);
+    final store = Store._(dir, null);
     await store._loadAll();
     _instance = store;
     return store;
@@ -69,13 +74,43 @@ class Store {
     }
   }
 
+  void _loadAllWeb() {
+    final s = _prefs!.getString('settings');
+    if (s != null) {
+      settings = AppSettings.fromJson(jsonDecode(s) as Map<String, dynamic>);
+    }
+    if (settings.activeWordIds.isEmpty) {
+      settings.activeWordIds = starterWords.map((w) => w.id).toList();
+    }
+    final ev = _prefs.getString('events');
+    if (ev != null) {
+      _events = (jsonDecode(ev) as List)
+          .map((e) =>
+              ActivityEvent.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    }
+    final p = _prefs.getString('plan');
+    if (p != null) {
+      currentPlan =
+          WeeklyPlan.fromJson(jsonDecode(p) as Map<String, dynamic>);
+    }
+  }
+
   Future<void> saveSettings() async {
+    if (_prefs != null) {
+      await _prefs.setString('settings', jsonEncode(settings.toJson()));
+      return;
+    }
     if (_dir == null) return;
     await _settingsFile.writeAsString(jsonEncode(settings.toJson()));
   }
 
   Future<void> savePlan(WeeklyPlan plan) async {
     currentPlan = plan;
+    if (_prefs != null) {
+      await _prefs.setString('plan', jsonEncode(plan.toJson()));
+      return;
+    }
     if (_dir == null) return;
     await _planFile.writeAsString(jsonEncode(plan.toJson()));
   }
@@ -84,6 +119,11 @@ class Store {
 
   Future<void> logEvent(ActivityEvent event) async {
     _events.add(event);
+    if (_prefs != null) {
+      await _prefs.setString(
+          'events', jsonEncode(_events.map((e) => e.toJson()).toList()));
+      return;
+    }
     if (_dir == null) return;
     await _eventsFile.writeAsString('${jsonEncode(event.toJson())}\n',
         mode: FileMode.append);
@@ -92,6 +132,10 @@ class Store {
   /// Parent control: erase all activity history.
   Future<void> deleteHistory() async {
     _events = [];
+    if (_prefs != null) {
+      await _prefs.remove('events');
+      return;
+    }
     if (_dir == null) return;
     if (await _eventsFile.exists()) await _eventsFile.delete();
   }
@@ -145,6 +189,9 @@ class Store {
 
   static const voiceProfiles = ['caregiver1', 'caregiver2', 'guest'];
 
+  static String _recKey(String wordId, String lang, String profile) =>
+      'rec_${wordId}_${lang}_$profile';
+
   String recordingPath(String wordId, String lang,
           {String profile = 'caregiver1'}) =>
       _dir == null
@@ -152,9 +199,29 @@ class Store {
           : '${_dir.path}/recordings/${wordId}_${lang}_$profile.m4a';
 
   bool hasRecording(String wordId, String lang,
+      {String profile = 'caregiver1'}) {
+    if (_prefs != null) {
+      return _prefs.containsKey(_recKey(wordId, lang, profile));
+    }
+    return _dir != null &&
+        File(recordingPath(wordId, lang, profile: profile)).existsSync();
+  }
+
+  /// Web only: store a finished browser recording as a data URL, so it
+  /// survives page reloads. Still local to this browser — never uploaded.
+  Future<void> saveRecordingBytes(String wordId, String lang,
+      {required String profile,
+      required Uint8List bytes,
+      required String mime}) async {
+    if (_prefs == null) return;
+    await _prefs.setString(_recKey(wordId, lang, profile),
+        'data:$mime;base64,${base64Encode(bytes)}');
+  }
+
+  /// Web only: the stored recording as a playable data URL.
+  String? recordingDataUrl(String wordId, String lang,
           {String profile = 'caregiver1'}) =>
-      _dir != null &&
-      File(recordingPath(wordId, lang, profile: profile)).existsSync();
+      _prefs?.getString(_recKey(wordId, lang, profile));
 
   /// True if any of the three recording slots has audio for this word+language.
   bool hasAnyRecording(String wordId, String lang) =>
@@ -163,8 +230,17 @@ class Store {
   /// Voice profiles that have at least one recording anywhere — these are
   /// the candidates the voice-comparison experiment can rotate through.
   Set<String> profilesWithRecordings() {
-    if (_dir == null) return {};
     final result = <String>{};
+    if (_prefs != null) {
+      for (final key in _prefs.getKeys()) {
+        if (!key.startsWith('rec_')) continue;
+        for (final p in voiceProfiles) {
+          if (key.endsWith('_$p')) result.add(p);
+        }
+      }
+      return result;
+    }
+    if (_dir == null) return result;
     final dir = Directory('${_dir.path}/recordings');
     if (!dir.existsSync()) return result;
     for (final f in dir.listSync()) {
@@ -178,6 +254,10 @@ class Store {
 
   Future<void> deleteRecording(String wordId, String lang,
       {String profile = 'caregiver1'}) async {
+    if (_prefs != null) {
+      await _prefs.remove(_recKey(wordId, lang, profile));
+      return;
+    }
     if (_dir == null) return;
     final f = File(recordingPath(wordId, lang, profile: profile));
     if (await f.exists()) await f.delete();

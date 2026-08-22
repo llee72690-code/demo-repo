@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
 
@@ -132,18 +133,40 @@ class _WordSheetState extends State<_WordSheet> {
 
   Future<void> _toggleRecording(String lang) async {
     if (_recordingLang == lang) {
-      await _recorder.stop();
+      final url = await _recorder.stop();
+      // In a browser the recorder hands back a temporary blob; persist it
+      // into the browser's local storage so it survives reloads.
+      if (kIsWeb && url != null) {
+        final resp = await http.get(Uri.parse(url));
+        await store.saveRecordingBytes(word.id, lang,
+            profile: _profile,
+            bytes: resp.bodyBytes,
+            mime: resp.headers['content-type'] ?? 'audio/webm');
+      }
       setState(() => _recordingLang = null);
       widget.onChanged();
       return;
     }
     if (!await _recorder.hasPermission()) return;
-    await _recorder.start(const RecordConfig(),
-        path: store.recordingPath(word.id, lang, profile: _profile));
+    if (kIsWeb) {
+      var encoder = AudioEncoder.opus;
+      if (!await _recorder.isEncoderSupported(encoder)) {
+        encoder = AudioEncoder.aacLc; // Safari
+      }
+      await _recorder.start(RecordConfig(encoder: encoder), path: '');
+    } else {
+      await _recorder.start(const RecordConfig(),
+          path: store.recordingPath(word.id, lang, profile: _profile));
+    }
     setState(() => _recordingLang = lang);
   }
 
   Future<void> _play(String lang) async {
+    if (kIsWeb) {
+      final url = store.recordingDataUrl(word.id, lang, profile: _profile);
+      if (url != null) await _player.play(UrlSource(url));
+      return;
+    }
     await _player.play(DeviceFileSource(
         store.recordingPath(word.id, lang, profile: _profile)));
   }
@@ -254,22 +277,14 @@ class _WordSheetState extends State<_WordSheet> {
           Text('Family voice recordings',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
-          if (kIsWeb) ...[
-            const SizedBox(height: 4),
-            Card(
-              color: Colors.amber.shade50,
-              child: const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                    'Voice recording is not available in this browser preview '
-                    '— nothing you record here is saved. Recording works in '
-                    'the installed app on your phone or tablet, where '
-                    'recordings stay on the device and are never uploaded.'),
-              ),
-            ),
-          ] else ...[
           const Text(
               'Record a voice saying the word once, warmly and slowly. Recorded voices are preferred over the device voice. The third slot is for any other voice your family has the right to use (a grandparent, a friend...) — rename it in Settings.'),
+          if (kIsWeb) ...[
+            const SizedBox(height: 4),
+            Text(
+                'Recordings save into this browser on this device only — never uploaded. Clearing browser data would erase them.',
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+          ],
           const SizedBox(height: 8),
           SegmentedButton<String>(
             segments: [
@@ -307,17 +322,17 @@ class _WordSheetState extends State<_WordSheet> {
                 ],
               ],
             ),
-          ],
           const Divider(height: 32),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              OutlinedButton.icon(
-                icon: const Icon(Icons.photo),
-                label: const Text('Use a photo from home'),
-                onPressed: _pickPhoto,
-              ),
+              if (!kIsWeb)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.photo),
+                  label: const Text('Use a photo from home'),
+                  onPressed: _pickPhoto,
+                ),
               if (store.photoFor(word.id) != null)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.undo),

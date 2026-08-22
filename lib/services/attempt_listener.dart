@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
@@ -29,9 +30,16 @@ class AttemptListener {
     if (store.settings.micPaused) return null;
     try {
       if (!await _recorder.hasPermission()) return null;
-      final tmp = await getTemporaryDirectory();
-      final path = '${tmp.path}/attempt_probe.m4a';
-      await _recorder.start(const RecordConfig(), path: path);
+      if (kIsWeb) {
+        // Browsers record to a temporary in-memory blob that we simply
+        // discard after measuring sound levels — nothing is kept.
+        await _recorder.start(const RecordConfig(encoder: AudioEncoder.opus),
+            path: '');
+      } else {
+        final tmp = await getTemporaryDirectory();
+        await _recorder.start(const RecordConfig(),
+            path: '${tmp.path}/attempt_probe.m4a');
+      }
 
       var voicedFrames = 0;
       var frames = 0;
@@ -45,8 +53,11 @@ class AttemptListener {
       await Future<void>.delayed(window);
       await sub.cancel();
       await _recorder.stop();
-      final f = File(path);
-      if (await f.exists()) await f.delete(); // keep nothing
+      if (!kIsWeb) {
+        final tmp = await getTemporaryDirectory();
+        final f = File('${tmp.path}/attempt_probe.m4a');
+        if (await f.exists()) await f.delete(); // keep nothing
+      }
 
       if (frames == 0) return null;
       if (voicedFrames >= 4) return 'clear';
