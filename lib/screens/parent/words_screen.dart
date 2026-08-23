@@ -152,7 +152,7 @@ class _WordSheetState extends State<_WordSheet> {
         final headerMime = resp.headers['content-type'];
         final fallback = (headerMime != null && headerMime.startsWith('audio/'))
             ? headerMime
-            : (_webEncoder == AudioEncoder.opus ? 'audio/webm' : 'audio/mp4');
+            : (_webEncoder == AudioEncoder.aacLc ? 'audio/mp4' : 'audio/webm');
         await store.saveRecordingBytes(word.id, lang,
             profile: _profile, bytes: bytes, mime: fallback);
       }
@@ -162,9 +162,11 @@ class _WordSheetState extends State<_WordSheet> {
     }
     if (!await _recorder.hasPermission()) return;
     if (kIsWeb) {
-      _webEncoder = AudioEncoder.opus;
+      // Prefer AAC/MP4: every browser can PLAY it. (iPhones can record
+      // WebM but cannot play it back — recording would be unhearable.)
+      _webEncoder = AudioEncoder.aacLc;
       if (!await _recorder.isEncoderSupported(_webEncoder)) {
-        _webEncoder = AudioEncoder.aacLc; // Safari
+        _webEncoder = AudioEncoder.opus; // older Chrome/Firefox
       }
       await _recorder.start(RecordConfig(encoder: _webEncoder), path: '');
     } else {
