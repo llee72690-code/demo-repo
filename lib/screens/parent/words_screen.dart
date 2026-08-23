@@ -120,6 +120,7 @@ class _WordSheetState extends State<_WordSheet> {
   final AudioPlayer _player = AudioPlayer();
   String? _recordingLang;
   String _profile = 'caregiver1';
+  AudioEncoder _webEncoder = AudioEncoder.opus;
 
   Store get store => widget.store;
   WordEntry get word => widget.word;
@@ -138,10 +139,22 @@ class _WordSheetState extends State<_WordSheet> {
       // into the browser's local storage so it survives reloads.
       if (kIsWeb && url != null) {
         final resp = await http.get(Uri.parse(url));
+        final bytes = resp.bodyBytes;
+        if (bytes.isEmpty) {
+          setState(() => _recordingLang = null);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text(
+                    'The recording captured no sound — please try again.')));
+          }
+          return;
+        }
+        final headerMime = resp.headers['content-type'];
+        final fallback = (headerMime != null && headerMime.startsWith('audio/'))
+            ? headerMime
+            : (_webEncoder == AudioEncoder.opus ? 'audio/webm' : 'audio/mp4');
         await store.saveRecordingBytes(word.id, lang,
-            profile: _profile,
-            bytes: resp.bodyBytes,
-            mime: resp.headers['content-type'] ?? 'audio/webm');
+            profile: _profile, bytes: bytes, mime: fallback);
       }
       setState(() => _recordingLang = null);
       widget.onChanged();
@@ -149,11 +162,11 @@ class _WordSheetState extends State<_WordSheet> {
     }
     if (!await _recorder.hasPermission()) return;
     if (kIsWeb) {
-      var encoder = AudioEncoder.opus;
-      if (!await _recorder.isEncoderSupported(encoder)) {
-        encoder = AudioEncoder.aacLc; // Safari
+      _webEncoder = AudioEncoder.opus;
+      if (!await _recorder.isEncoderSupported(_webEncoder)) {
+        _webEncoder = AudioEncoder.aacLc; // Safari
       }
-      await _recorder.start(RecordConfig(encoder: encoder), path: '');
+      await _recorder.start(RecordConfig(encoder: _webEncoder), path: '');
     } else {
       await _recorder.start(const RecordConfig(),
           path: store.recordingPath(word.id, lang, profile: _profile));
@@ -162,13 +175,21 @@ class _WordSheetState extends State<_WordSheet> {
   }
 
   Future<void> _play(String lang) async {
-    if (kIsWeb) {
-      final url = store.recordingDataUrl(word.id, lang, profile: _profile);
-      if (url != null) await _player.play(UrlSource(url));
-      return;
+    try {
+      if (kIsWeb) {
+        final url = store.recordingDataUrl(word.id, lang, profile: _profile);
+        if (url != null) await _player.play(UrlSource(url));
+        return;
+      }
+      await _player.play(DeviceFileSource(
+          store.recordingPath(word.id, lang, profile: _profile)));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'This recording could not be played — delete it and record again.')));
+      }
     }
-    await _player.play(DeviceFileSource(
-        store.recordingPath(word.id, lang, profile: _profile)));
   }
 
   Future<void> _pickPhoto() async {

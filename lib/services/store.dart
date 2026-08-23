@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -207,6 +208,24 @@ class Store {
         File(recordingPath(wordId, lang, profile: profile)).existsSync();
   }
 
+  /// Browsers record in different containers (Safari/iPhone: MP4, Chrome:
+  /// WebM, Firefox: Ogg). A wrong label makes playback fail silently, so
+  /// identify the real format from the first bytes of the audio itself.
+  static String sniffAudioMime(Uint8List b, String fallback) {
+    if (b.length > 8 &&
+        b[4] == 0x66 && b[5] == 0x74 && b[6] == 0x79 && b[7] == 0x70) {
+      return 'audio/mp4'; // 'ftyp'
+    }
+    if (b.length > 4 &&
+        b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3) {
+      return 'audio/webm'; // EBML
+    }
+    if (b.length > 3 && b[0] == 0x4F && b[1] == 0x67 && b[2] == 0x67) {
+      return 'audio/ogg'; // 'OggS'
+    }
+    return fallback;
+  }
+
   /// Web only: store a finished browser recording as a data URL, so it
   /// survives page reloads. Still local to this browser — never uploaded.
   Future<void> saveRecordingBytes(String wordId, String lang,
@@ -215,13 +234,28 @@ class Store {
       required String mime}) async {
     if (_prefs == null) return;
     await _prefs.setString(_recKey(wordId, lang, profile),
-        'data:$mime;base64,${base64Encode(bytes)}');
+        'data:${sniffAudioMime(bytes, mime)};base64,${base64Encode(bytes)}');
   }
 
-  /// Web only: the stored recording as a playable data URL.
+  /// Web only: the stored recording as a playable data URL. Recordings saved
+  /// by earlier versions may carry a wrong format label; re-derive it from
+  /// the audio bytes so they play instead of failing silently.
   String? recordingDataUrl(String wordId, String lang,
-          {String profile = 'caregiver1'}) =>
-      _prefs?.getString(_recKey(wordId, lang, profile));
+      {String profile = 'caregiver1'}) {
+    final raw = _prefs?.getString(_recKey(wordId, lang, profile));
+    if (raw == null) return null;
+    final comma = raw.indexOf(',');
+    final semi = raw.indexOf(';');
+    if (comma < 0 || semi < 5 || semi > comma) return raw;
+    final labeled = raw.substring(5, semi); // after 'data:'
+    final payload = raw.substring(comma + 1);
+    final sampleLen = min(16, (payload.length ~/ 4) * 4);
+    if (sampleLen < 8) return raw;
+    final sniffed =
+        sniffAudioMime(base64Decode(payload.substring(0, sampleLen)), labeled);
+    if (sniffed == labeled) return raw;
+    return 'data:$sniffed;base64,$payload';
+  }
 
   /// True if any of the three recording slots has audio for this word+language.
   bool hasAnyRecording(String wordId, String lang) =>
